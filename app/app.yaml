@@ -1,0 +1,11 @@
+# Databricks App configuration for the main Book Copilot web app.
+# The Lakebase database resource is attached via the Databricks UI
+# (App details -> App resources -> + Add resource -> Database) rather
+# than declared here — see DEPLOYMENT.md step 4. Once attached,
+# PGHOST/PGDATABASE/PGUSER/PGPASSWORD are injected automatically.
+
+command: ["python", "app.py"]
+
+env:
+  - name: "PORT"
+    value: "8000"

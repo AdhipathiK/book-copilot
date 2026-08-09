@@ -1,0 +1,65 @@
+graph TB
+    subgraph EXT["External"]
+        OL[("Open Library API\nfree, no key")]
+    end
+
+    subgraph SPARK["Spark data pipeline (notebook / scheduled job)"]
+        HARVEST["harvest_books_spark.py\nharvest: plain Python/threads (driver-side)\nclean+dedup: Spark DataFrame API\n(serverless blocks RDDs + UDF network access)"]
+    end
+
+    subgraph EMBED["Embedding pipeline (psycopg2, not Spark JDBC)"]
+        INGEST["ingest_book_embeddings.py\nchunk + embed via sentence-transformers"]
+    end
+
+    subgraph LB["Lakebase (Postgres + pgvector)"]
+        BOOKS[("books")]
+        EMB[("book_embeddings\nvector(384), HNSW index")]
+        USERS[("users")]
+        LIST[("list_items")]
+        RATE[("ratings")]
+        RECLOG[("recommendations_log")]
+    end
+
+    subgraph APP1["Databricks App #1 — web frontend"]
+        FLASK["Flask app.py\nHTML pages + REST API\n/books/sync /books/search\n/api/list_items /api/ratings"]
+    end
+
+    subgraph APP2["Databricks App #2 — MCP server"]
+        MCP["FastMCP server\nsearch_books / recommend_books\ncompare_books / add_to_reading_list\nlog_rating"]
+        BROKER["book_broker.py\nDB logic, kept out of tool functions"]
+    end
+
+    subgraph AGENT_LAYER["Agent Bricks"]
+        AGENT["Book Copilot agent\nsystem prompt + tool routing"]
+    end
+
+    USER1(["Human user\n(browser)"])
+    USER2(["Human user\n(chat)"])
+
+    OL -->|"search + work detail calls"| HARVEST
+    HARVEST -->|"execute_values upsert"| BOOKS
+    BOOKS -->|"unembedded rows"| INGEST
+    INGEST -->|"insert vectors"| EMB
+
+    USER1 -->|"HTTP"| FLASK
+    FLASK -->|"psycopg2 CRUD"| USERS
+    FLASK -->|"psycopg2 CRUD"| LIST
+    FLASK -->|"psycopg2 CRUD"| RATE
+    FLASK -->|"pgvector cosine search"| EMB
+    FLASK -->|"on-demand sync"| OL
+
+    USER2 -->|"natural language"| AGENT
+    AGENT -->|"tool calls, MCP protocol"| MCP
+    MCP --> BROKER
+    BROKER -->|"pgvector cosine search"| EMB
+    BROKER -->|"read/write"| LIST
+    BROKER -->|"read/write"| RATE
+    BROKER -->|"read/write"| RECLOG
+    BROKER -->|"read"| USERS
+
+    style LB fill:#f5f0e8,stroke:#7a4f2b
+    style SPARK fill:#eef3ee,stroke:#4a6b4a
+    style EMBED fill:#eef3ee,stroke:#4a6b4a
+    style APP1 fill:#eef0f5,stroke:#39507a
+    style APP2 fill:#eef0f5,stroke:#39507a
+    style AGENT_LAYER fill:#f5eee8,stroke:#7a4f2b

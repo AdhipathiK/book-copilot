@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Book Copilot — Home{% endblock %}
+{% block content %}
+    <h1>Welcome to Book Copilot</h1>
+    <p class="subtitle">Describe your mood, get semantically matched book recommendations, and track what you're reading.</p>
+
+    <section class="card">
+        <h2>Your reading list</h2>
+        {% if users %}
+            <ul class="user-list">
+                {% for u in users %}
+                    <li><a href="/users/{{ u.user_id }}/list">{{ u.username }}</a></li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">No users yet — create one below.</p>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <h2>New user</h2>
+        <form id="new-user-form">
+            <input type="text" name="username" placeholder="username" required>
+            <button type="submit">Create</button>
+        </form>
+        <p class="hint">
+            This app is the human-facing front door. The AI agent (deployed as a
+            separate Databricks App, see <code>mcp_server/</code>) reads and writes
+            the same Lakebase tables through its own tool calls.
+        </p>
+    </section>
+
+    <script>
+        document.getElementById('new-user-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = e.target.username.value.trim();
+            if (!username) return;
+            const resp = await fetch('/api/users', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username})
+            });
+            if (resp.ok) {
+                const user = await resp.json();
+                window.location.href = `/users/${user.user_id}/list`;
+            } else {
+                alert('Could not create user — check the app logs.');
+            }
+        });
+    </script>
+{% endblock %}

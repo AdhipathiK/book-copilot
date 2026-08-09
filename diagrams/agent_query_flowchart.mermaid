@@ -1,0 +1,33 @@
+flowchart TD
+    START(["User asks:\n'Something like Dune,\nbut shorter and less military'"]) --> ROUTE{"Agent decides\nwhich tool fits"}
+
+    ROUTE -->|"open-ended theme/mood,\nno reference to user history"| SEARCH["Call search_books(query, top_k)"]
+    ROUTE -->|"'what should I read next'\ntied to this user"| REC["Call recommend_books(user_id, mood, top_k)"]
+    ROUTE -->|"'compare book A and B'"| CMP["Call compare_books(id_1, id_2)"]
+    ROUTE -->|"'add this to my list' /\n'I finished it, 4 stars'"| WRITE["Call add_to_reading_list /\nlog_rating"]
+
+    SEARCH --> EMBEDQ["Embed query text\n(sentence-transformers, same model\nused at ingestion time)"]
+    REC --> EXCLUDE["Look up user's already-read\n/ abandoned book_ids"]
+    EXCLUDE --> EMBEDQ
+
+    EMBEDQ --> PGV["pgvector cosine search\nORDER BY embedding <=> query_vector\nLIMIT top_k"]
+    PGV --> JOIN["Join matched chunks\nback to books table"]
+    JOIN --> RESULTS["Return ranked results\n+ similarity scores"]
+
+    REC --> LOG["Insert into\nrecommendations_log"]
+    LOG --> RESULTS
+
+    CMP --> FETCH["Fetch both books' full\ndescription/subjects/first_sentence"]
+    FETCH --> RESULTS
+
+    WRITE --> VALIDATE{"user_id and book_id\nexist? status/rating valid?"}
+    VALIDATE -->|"no"| ERR["Return {'error': '...'}\nAgent tells user plainly,\nnever fabricates success"]
+    VALIDATE -->|"yes"| PERSIST["Upsert into list_items\nor ratings"]
+    PERSIST --> CONFIRM["Return confirmation dict"]
+
+    RESULTS --> AGENT_ANSWER["Agent explains match in terms\nof tone/pacing/theme, grounded\nonly in returned tool data"]
+    CONFIRM --> AGENT_ANSWER2["Agent confirms the action\nin plain language"]
+    ERR --> AGENT_ANSWER2
+
+    AGENT_ANSWER --> END(["Response shown to user"])
+    AGENT_ANSWER2 --> END

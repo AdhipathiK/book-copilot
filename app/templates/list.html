@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}{{ user.username }}'s list — Book Copilot{% endblock %}
+{% block content %}
+    <h1>{{ user.username }}'s reading list</h1>
+    <a href="/" class="back-link">&larr; back</a>
+
+    <section class="card">
+        <h2>Find something to read</h2>
+        <form id="search-form">
+            <input type="text" id="search-query" placeholder="e.g. something like Dune but shorter and less military" required>
+            <button type="submit">Search</button>
+        </form>
+        <div id="search-results" class="results-grid"></div>
+    </section>
+
+    <section class="card">
+        <h2>Your list</h2>
+        {% if items %}
+            <table class="list-table">
+                <thead><tr><th>Title</th><th>Author</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                {% for item in items %}
+                    <tr data-item-id="{{ item.item_id }}">
+                        <td>{{ item.title }}</td>
+                        <td>{{ item.author or "—" }}</td>
+                        <td>
+                            <select class="status-select">
+                                {% for s in ["to_read", "reading", "read", "abandoned"] %}
+                                    <option value="{{ s }}" {% if item.status == s %}selected{% endif %}>{{ s }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td><button class="remove-btn">Remove</button></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="muted">Nothing on your list yet — search above and add something.</p>
+        {% endif %}
+    </section>
+
+    <script>
+        const userId = {{ user.user_id }};
+
+        document.getElementById('search-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const query = document.getElementById('search-query').value.trim();
+            const resultsDiv = document.getElementById('search-results');
+            resultsDiv.innerHTML = '<p class="muted">Searching...</p>';
+
+            const resp = await fetch('/books/search', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({query, top_k: 6})
+            });
+            const data = await resp.json();
+
+            if (data.warning) {
+                resultsDiv.innerHTML = `<p class="muted">${data.warning}</p>`;
+                return;
+            }
+            if (!data.results || data.results.length === 0) {
+                resultsDiv.innerHTML = '<p class="muted">No matches found.</p>';
+                return;
+            }
+            resultsDiv.innerHTML = data.results.map(b => `
+                <div class="result-card">
+                    <strong>${b.title}</strong>
+                    <span class="muted">${b.author || ''}</span>
+                    <span class="similarity">match: ${(b.similarity * 100).toFixed(0)}%</span>
+                    <button onclick="addToList(${b.book_id})">Add to list</button>
+                </div>
+            `).join('');
+        });
+
+        async function addToList(bookId) {
+            const resp = await fetch('/api/list_items', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({user_id: userId, book_id: bookId, status: 'to_read'})
+            });
+            if (resp.ok) {
+                window.location.reload();
+            } else {
+                alert('Could not add book.');
+            }
+        }
+
+        document.querySelectorAll('.status-select').forEach(sel => {
+            sel.addEventListener('change', async (e) => {
+                const itemId = e.target.closest('tr').dataset.itemId;
+                await fetch(`/api/list_items/${itemId}`, {
+                    method: 'PATCH',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({status: e.target.value})
+                });
+            });
+        });
+
+        document.querySelectorAll('.remove-btn').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                if (!confirm('Remove this book from your list?')) return;
+                const row = e.target.closest('tr');
+                const itemId = row.dataset.itemId;
+                const resp = await fetch(`/api/list_items/${itemId}`, {method: 'DELETE'});
+                if (resp.ok) row.remove();
+            });
+        });
+    </script>
+{% endblock %}

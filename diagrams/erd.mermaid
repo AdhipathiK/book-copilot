@@ -1,0 +1,66 @@
+erDiagram
+    USERS ||--o{ LIST_ITEMS : "has"
+    USERS ||--o{ RATINGS : "writes"
+    USERS ||--o{ RECOMMENDATIONS_LOG : "receives"
+    BOOKS ||--o{ LIST_ITEMS : "appears on"
+    BOOKS ||--o{ RATINGS : "receives"
+    BOOKS ||--o{ BOOK_EMBEDDINGS : "chunked into"
+    BOOKS ||--o{ RECOMMENDATIONS_LOG : "recommended as"
+
+    USERS {
+        bigint user_id PK
+        text username UK
+        text email
+        timestamptz created_at
+    }
+
+    BOOKS {
+        bigint book_id PK
+        text olid UK "Open Library work key"
+        text title
+        text author
+        int first_publish_year
+        text_array subjects
+        text description "unstructured, embedded"
+        text first_sentence "unstructured, embedded"
+        text cover_url
+        jsonb raw_payload
+        timestamptz synced_at
+    }
+
+    BOOK_EMBEDDINGS {
+        bigint id PK
+        bigint book_id FK
+        int chunk_index
+        text chunk_text
+        vector_384 embedding "pgvector, HNSW indexed"
+        text model_name
+        timestamptz created_at
+    }
+
+    LIST_ITEMS {
+        bigint item_id PK
+        bigint user_id FK
+        bigint book_id FK
+        text status "to_read/reading/read/abandoned"
+        timestamptz added_at
+        timestamptz updated_at
+    }
+
+    RATINGS {
+        bigint rating_id PK
+        bigint user_id FK
+        bigint book_id FK
+        smallint rating "1-5"
+        text review_text
+        timestamptz created_at
+    }
+
+    RECOMMENDATIONS_LOG {
+        bigint rec_id PK
+        bigint user_id FK
+        text query_text
+        bigint recommended_book_id FK
+        text reason
+        timestamptz created_at
+    }

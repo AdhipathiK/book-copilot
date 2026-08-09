@@ -1,0 +1,11 @@
+# Databricks App configuration for the book-recommendation MCP server.
+# Deployed as its own Databricks App, SEPARATE from app/ (the web frontend).
+# Attach the SAME Lakebase database resource as app/ (App resources -> +
+# Add resource -> Database -> same project/branch/database) so both apps
+# read and write the identical tables.
+
+command: ["python", "book_mcp_server.py"]
+
+env:
+  - name: "MCP_PORT"
+    value: "8001"
